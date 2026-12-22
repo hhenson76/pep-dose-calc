@@ -138,6 +138,15 @@
   .actions button:hover{border-color:var(--fluid-dim)}
   .actions button:disabled{color:#5A6B7D;cursor:not-allowed;border-color:var(--line)}
   .actions button.danger{color:#E0705E}
+  .bkbanner{
+    background:rgba(232,184,75,.09);border:1px solid rgba(232,184,75,.32);
+    color:#F0D18E;border-radius:9px;padding:11px 13px;margin-bottom:16px;
+    font-size:0.83rem;line-height:1.5;
+  }
+  .bkbanner button{
+    background:none;border:none;color:#F0D18E;font-family:inherit;font-size:inherit;
+    padding:0;cursor:pointer;text-decoration:underline;
+  }
   .linkish{background:none;border:none;color:var(--fluid);font-family:inherit;font-size:inherit;padding:0;cursor:pointer;text-decoration:underline}
   .actions button.on{background:var(--panel-2);border-color:var(--fluid-dim);color:var(--fluid)}
 
@@ -174,6 +183,8 @@
   <h1>Reconstitution and dose calculator</h1>
   <p>A unit calculator for a 1 mL U-100 syringe, where 100 units equals 1 mL and 1 unit equals 0.01 mL. Every value is read from one private reference sheet dated August 2026.</p>
 </header>
+
+<div id="bkBanner" class="bkbanner hide"></div>
 
 <div class="field">
   <label for="compound">Peptide</label>
@@ -299,15 +310,26 @@
 </details>
 
 <details>
-  <summary>Back up or move your saved data</summary>
-  <p>Everything you save stays on this device in this browser only. It is not uploaded anywhere. Clearing the browser's site data, or opening the app from a different browser, means starting empty. Copy this text somewhere safe to move it or keep a backup.</p>
-  <textarea id="ioBox" rows="4" spellcheck="false" placeholder="Your saved data appears here"></textarea>
+  <summary id="bkSummary">Back up your numbers</summary>
+  <p>Everything you save lives in this browser on this device only. Nothing is uploaded, there is no account, and once it is gone it cannot be recovered.</p>
+  <p><b>Save a backup file and put it somewhere that is not this phone</b> — iCloud Drive, Google Drive, or email it to yourself. That file is the only thing that survives a wiped browser, a lost phone, or a new device.</p>
   <div class="actions">
-    <button type="button" id="btnExport">Show my data</button>
-    <button type="button" id="btnImport">Load from the box</button>
-    <button type="button" id="btnWipe" class="danger">Erase everything</button>
+    <button type="button" id="btnSaveFile">Save a backup file</button>
+    <button type="button" id="btnLoadFile">Restore from a file</button>
   </div>
-  <p id="ioMsg"></p>
+  <input type="file" id="fileIn" accept=".json,application/json" hidden>
+  <p id="bkMsg"></p>
+  <p style="margin-top:14px"><b>What erases it:</b> clearing Safari's Website Data for github.io, deleting the app and its data, or switching to another browser or device. A hard refresh does not.</p>
+  <details style="border-top:none;padding-top:4px">
+    <summary>Copy and paste instead</summary>
+    <textarea id="ioBox" rows="4" spellcheck="false" placeholder="Your saved data appears here"></textarea>
+    <div class="actions">
+      <button type="button" id="btnExport">Show my data</button>
+      <button type="button" id="btnImport">Load from the box</button>
+      <button type="button" id="btnWipe" class="danger">Erase everything</button>
+    </div>
+    <p id="ioMsg"></p>
+  </details>
 </details>
 
 <details>
@@ -587,17 +609,37 @@ const ALT = {
   }
 };
 
+
+/* ---------------------------------------------------------------
+   Heath's own recorded setups, recovered in the v3 master sheet and
+   from this conversation. These are what the app opens with when
+   nothing is saved on the device, so a wiped browser no longer means
+   starting from the wrong vial. Saved data on the device still wins.
+   dose is mg per injection; freq is injections per week.
+   --------------------------------------------------------------- */
+const MINE = {
+  "BPC-157":                          {mg:15, ml:3,   dose:0.5,  freq:7, src:"your 23 May setup, 15 mg in 3 mL"},
+  "TB-500 / Thymosin beta-4 acetate": {mg:10, ml:2,   dose:2.5,  freq:2, src:"your 23 May setup, 10 mg in 2 mL"},
+  "BPC-157 + TB-500 blend":           {mg:10, ml:2,   dose:0.25, freq:7, src:"your 28 Mar setup, 5 mg + 5 mg in 2 mL"},
+  "GHK-Cu":                           {mg:100,ml:3,   dose:5,    freq:5, src:"your 4 Aug setup, 100 mg in 3 mL"},
+  "Retatrutide":                      {mg:30, ml:3,   dose:2.5,  freq:1, src:"your 30 mg in 3 mL, currently at 2.5 mg"},
+  "Epithalon / Epitalon":             {mg:20, ml:2,   dose:1,    freq:7, src:"your 28 Aug setup, 20 mg in 2 mL"},
+  "PT-141 / Bremelanotide":           {mg:10, ml:2,   dose:1.75, freq:1, src:"your 10 mg in 2 mL"},
+  "CJC-1295 without DAC + Ipamorelin":{mg:10, ml:2,   dose:0.1,  freq:7, src:"your 2 mL setup, corrected to 4 U nightly"},
+  "ARA-290 / Cibinetide":             {mg:10, ml:1,   dose:2,    freq:2, src:"your pharmacy protocol, 10 mg in 1 mL"}
+};
+
 const LADDER = []; for (let m=5; m<=100; m+=5) LADDER.push(m);
 let cur=null, wUnit="lb", bacTouched=false;
-let doseIsAuto=false, lastSrc="";
+let doseIsAuto=false, lastSrc="", usingMine=false;
 let lastUnits=null, lastMg=null, lastDays=null, bacLocked=false, customDose=null, doseUnit="mg", proto="sheet", freq=7;
 
 /* ---------- saved data: current vial per compound, plus a dose log ---------- */
 const KEY = "reconCalc.v1";
-let store = {mixes:{}, log:[], units:{}, freqs:{}, doses:{}}, storeOK = true;
+let store = {mixes:{}, log:[], units:{}, freqs:{}, doses:{}, lastBackup:null}, storeOK = true;
 try {
   const raw = localStorage.getItem(KEY);
-  if (raw) { const p = JSON.parse(raw); store.mixes = p.mixes||{}; store.log = p.log||[]; store.units = p.units||{}; store.freqs = p.freqs||{}; store.doses = p.doses||{}; }
+  if (raw) { const p = JSON.parse(raw); store.mixes = p.mixes||{}; store.log = p.log||[]; store.units = p.units||{}; store.freqs = p.freqs||{}; store.doses = p.doses||{}; store.lastBackup = p.lastBackup||null; }
   localStorage.setItem(KEY+".probe","1"); localStorage.removeItem(KEY+".probe");
 } catch(e){ storeOK = false; }
 function persist(){
@@ -724,6 +766,10 @@ function defaultDose(){
     return (typeof v === "number") ? v : null;
   };
   let raw = null, per = null, src = "";
+  const mine = MINE[cur.n];
+  if (mine && typeof mine.dose === "number" && !usingAlt()){
+    return {mg: mine.dose, src: "your own recorded dose"};
+  }
   if (usingAlt()){
     raw = pick(alt().d); src = alt().name;
   }
@@ -789,7 +835,6 @@ function loadCompound(){
         + ". Source: the peptidesexplorer.com dosage chart, read 10 September 2026, bylined \"Doctor H\" with no stated credentials, on a site whose product is a paid personalised-protocol quiz. Your sheet deliberately left this compound blank.</p>" : "");
   if (cur.hist) $("revU").value = cur.hist.units;
 
-  customDose = null;
   if (store.units && store.units[cur.n]) doseUnit = store.units[cur.n];
   else {
     const vals = Object.values(cur.d).filter(v => typeof v === "number")
@@ -809,14 +854,21 @@ function loadCompound(){
   $("freq").value = freq;
   syncDoseUnit();
   const saved = store.mixes[cur.n];
+  const mine = MINE[cur.n] || null;
+  usingMine = false;
   if (saved){
-    const v = $("vial");
-    if ([...v.options].some(o => +o.value === saved.mg)) v.value = saved.mg;
-    else { v.value = "custom"; $("customMg").value = saved.mg; }
-    $("customWrap").hidden = v.value !== "custom";
+    setVial(saved.mg);
     $("bac").value = saved.ml;
     bacTouched = true;
     bacLocked = saved.locked !== false;
+    calc();
+  } else if (mine){
+    setVial(mine.mg);
+    $("bac").value = mine.ml;
+    bacTouched = true;
+    bacLocked = false;
+    usingMine = true;
+    if (!(store.freqs && store.freqs[cur.n]) && mine.freq){ freq = mine.freq; $("freq").value = freq; }
     calc();
   } else {
     bacTouched = false;
@@ -825,6 +877,13 @@ function loadCompound(){
   }
   syncLock();
   renderHistory();
+}
+
+function setVial(mg){
+  const v = $("vial");
+  if ([...v.options].some(o => +o.value === mg)) v.value = mg;
+  else { v.value = "custom"; $("customMg").value = mg; }
+  $("customWrap").hidden = v.value !== "custom";
 }
 
 function buildVialList(){
@@ -959,6 +1018,15 @@ function calc(){
     } else {
       $("drawOut").textContent = (cur.perKg || (comm && comm.perKg)) && weightKg()<=0
         ? "Enter your body weight." : "Enter a dose.";
+      const rungs = [0.05,0.1,0.2,0.25,0.5,1,2,2.5,5,10]
+        .map(d => [d, (d/base)*(ml*100)])
+        .filter(r => r[1] >= 2 && r[1] <= 100)
+        .slice(0, 5);
+      if (rungs.length)
+        flags.push(["info","Nothing documented to fill in for "+cur.n+", so the dose is yours to set. "
+          + "At "+fmt(mg,2)+" mg in "+fmt(ml,2)+" mL it works out as "
+          + rungs.map(r => mgText(r[0]) + " = " + fmt(r[1],1) + " U").join(" · ")
+          + (cur.perComp ? ", per component." : ".")]);
     }
   }
   if (usingAlt()){
@@ -984,13 +1052,15 @@ function calc(){
     flags.push(["info","This strength is not one your sheet lists for "+cur.n+". The water volume was derived to match the concentration of the nearest strength that is, which is the same move your sheet used to get GHK-Cu 50 mg from the recovered 100 mg setup."]);
   if (ml>3) flags.push(["warn",fmt(ml,2)+" mL is more than many peptide vials hold. Check the vial's capacity before drawing water into it, or use less water at a higher concentration."]);
   if (cur.unverified) flags.push(["warn","Vial strength is not verified in your sheet. Confirm the actual milligrams with the vendor before trusting any figure here."]);
+  if (usingMine && MINE[cur.n])
+    flags.push(["info","Opened with "+MINE[cur.n].src+". Nothing is saved on this device for "+cur.n+" yet, so tap Set as my current vial once you have mixed it."]);
   if (cur.hist) flags.push(["info","History on your sheet: "+cur.hist.label+". The converter below turns that into milligrams at whatever mix you select."]);
 
   $("flags").innerHTML = flags.map(f => '<div class="flag flag-'+f[0]+'">'+f[1]+"</div>").join("");
   $("freqHint").textContent = schedFor()
     ? "Documented as " + schedFor() + "."
     : "Sets how vial life and the run-out date are worked out.";
-  renderStrip(); syncButtons(); reverse();
+  renderStrip(); syncButtons(); reverse(); renderBanner();
 }
 
 /* ---------- current vial, dose log ---------- */
@@ -1093,12 +1163,17 @@ $("btnMix").addEventListener("click", () => {
   const mg = vialMg(), ml = bacMl();
   if (!(mg>0 && ml>0)) return;
   const prev = store.mixes[cur.n];
-  if (prev && prev.mg===mg && prev.ml===ml){ delete store.mixes[cur.n]; }
-  else {
-    store.mixes[cur.n] = {mg:mg, ml:ml, date:today(), locked:true};
-    bacLocked = true; bacTouched = true; syncLock();
-  }
-  persist(); renderStrip(); syncButtons(); renderHistory(); calc();
+  store.mixes[cur.n] = {
+    mg: mg, ml: ml,
+    date: (prev && prev.mg===mg && prev.ml===ml) ? prev.date : today(),
+    locked: true
+  };
+  bacLocked = true; bacTouched = true; usingMine = false; syncLock();
+  const ok = persist();
+  renderStrip(); syncButtons(); renderHistory(); calc();
+  const b = $("btnMix");
+  b.textContent = ok ? "Saved on this device" : "Could not save on this device";
+  setTimeout(syncButtons, 2000);
 });
 
 $("btnLog").addEventListener("click", () => {
@@ -1115,6 +1190,88 @@ $("btnLog").addEventListener("click", () => {
   $("histWrap").open = true;
 });
 
+function hasData(){
+  return Object.keys(store.mixes||{}).length > 0 || (store.log||[]).length > 0
+      || Object.keys(store.doses||{}).length > 0;
+}
+
+function renderBanner(){
+  const el = $("bkBanner");
+  if (!storeOK){
+    el.className = "bkbanner";
+    el.innerHTML = "This browser is not letting the app save anything, so nothing you enter will be kept. Opening it from the web address rather than a downloaded file usually fixes it.";
+    return;
+  }
+  if (!hasData()){ el.className = "bkbanner hide"; return; }
+  const days = store.lastBackup ? daysSince(store.lastBackup) : null;
+  if (days !== null && days < 14){ el.className = "bkbanner hide"; return; }
+  el.className = "bkbanner";
+  el.innerHTML = (days === null
+      ? "Your saved vials and doses have never been backed up."
+      : "Your last backup was " + days + " days ago.")
+    + " They live only in this browser. <button type=\"button\" id=\"bkNow\">Save a backup file now</button>";
+  const b = $("bkNow");
+  if (b) b.onclick = saveBackup;
+}
+
+function saveBackup(){
+  try {
+    const stamp = today();
+    const payload = JSON.stringify(Object.assign({}, store, {lastBackup: stamp, app: "recon-calc", exported: stamp}), null, 2);
+    const blob = new Blob([payload], {type: "application/json"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "peptide-backup-" + stamp + ".json";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    store.lastBackup = stamp; persist(); renderBanner();
+    $("bkMsg").textContent = "Saved as peptide-backup-" + stamp + ".json with "
+      + (store.log||[]).length + " logged dose" + ((store.log||[]).length===1?"":"s")
+      + " and " + Object.keys(store.mixes||{}).length + " vial"
+      + (Object.keys(store.mixes||{}).length===1?"":"s")
+      + ". Move it off this phone, into iCloud Drive or your email.";
+    $("bkSummary").textContent = "Back up your numbers (last saved " + stamp + ")";
+  } catch(e){
+    $("bkMsg").textContent = "This browser would not produce a file. Use the copy and paste option below instead.";
+  }
+}
+
+function applyBackup(p){
+  if (!p || typeof p !== "object") throw 0;
+  store.mixes = p.mixes || {};
+  store.log = Array.isArray(p.log) ? p.log : [];
+  store.units = p.units || {};
+  store.freqs = p.freqs || {};
+  store.doses = p.doses || {};
+  store.lastBackup = p.lastBackup || null;
+  persist(); loadCompound(); renderBanner();
+  return store.log.length;
+}
+
+$("btnSaveFile").addEventListener("click", saveBackup);
+$("btnLoadFile").addEventListener("click", () => $("fileIn").click());
+$("fileIn").addEventListener("change", e => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const n = applyBackup(JSON.parse(r.result));
+      $("bkMsg").textContent = "Restored from " + f.name + ". " + n + " logged dose"
+        + (n===1?"":"s") + " and " + Object.keys(store.mixes).length + " vial"
+        + (Object.keys(store.mixes).length===1?"":"s") + " are back.";
+    } catch(err){
+      $("bkMsg").textContent = "That file is not a backup this app wrote. Pick a peptide-backup file ending in .json.";
+    }
+    e.target.value = "";
+  };
+  r.onerror = () => { $("bkMsg").textContent = "Could not read that file."; };
+  r.readAsText(f);
+});
+
 $("btnExport").addEventListener("click", () => {
   $("ioBox").value = JSON.stringify(store);
   $("ioMsg").textContent = store.log.length + " logged dose" + (store.log.length===1?"":"s")
@@ -1126,7 +1283,7 @@ $("btnImport").addEventListener("click", () => {
   try {
     const p = JSON.parse($("ioBox").value);
     if (!p || typeof p !== "object") throw 0;
-    store.mixes = p.mixes || {}; store.log = Array.isArray(p.log) ? p.log : []; store.units = p.units || {}; store.freqs = p.freqs || {}; store.doses = p.doses || {};
+    store.mixes = p.mixes || {}; store.log = Array.isArray(p.log) ? p.log : []; store.units = p.units || {}; store.freqs = p.freqs || {}; store.doses = p.doses || {}; store.lastBackup = p.lastBackup || null;
     persist(); loadCompound();
     $("ioMsg").textContent = "Loaded. " + store.log.length + " dose entries restored.";
   } catch(e){
@@ -1136,7 +1293,7 @@ $("btnImport").addEventListener("click", () => {
 
 $("btnWipe").addEventListener("click", () => {
   if ($("btnWipe").dataset.armed){
-    store = {mixes:{}, log:[], units:{}, freqs:{}, doses:{}}; persist();
+    store = {mixes:{}, log:[], units:{}, freqs:{}, doses:{}, lastBackup:null}; persist();
     $("btnWipe").textContent = "Erase everything"; delete $("btnWipe").dataset.armed;
     $("ioBox").value = ""; $("ioMsg").textContent = "Erased.";
     loadCompound();
@@ -1211,6 +1368,7 @@ $("wUnit").addEventListener("click", e => {
 });
 
 loadCompound();
+renderBanner();
 
 /* Offline support. Only runs when served over https; opening the file directly still works. */
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
@@ -1218,6 +1376,7 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     navigator.serviceWorker.register("sw.js").catch(() => {});
   });
 }
+if (store.lastBackup) $("bkSummary").textContent = "Back up your numbers (last saved " + store.lastBackup + ")";
 </script>
 </body>
 </html>

@@ -16,7 +16,6 @@ a folder or USB stick, without the rest of these files.
 | `sw.js` | Service worker, makes it work offline after the first load |
 | `icon-*.png`, `apple-touch-icon.png`, `favicon-32.png` | App icons |
 | `robots.txt` | Asks search engines not to index the site |
-
 Saved vials and logged doses live in the browser's local storage on each device.
 Nothing is uploaded and there is no account. The app's backup panel exports that
 data as text so it can be moved or kept. Local storage is unavailable when the
