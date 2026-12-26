@@ -1,0 +1,16 @@
+{
+  "app": "recon-calc",
+  "note": "Your own recorded setups. The app loads this file at startup and it replaces the copy built into index.html. To refresh it: save a backup file from the app, rename it mine.json, upload it to the repo root. Only mg, ml, dose, freq and src are read; anything else is ignored.",
+  "generated": "2026-12-26",
+  "setups": {
+    "BPC-157":                           {"mg": 10,  "ml": 2,   "dose": 0.5,  "freq": 5, "src": "your 26 Dec setup, 10 mg in 2 mL, five days on two off"},
+    "TB-500 / Thymosin beta-4 acetate":  {"mg": 10,  "ml": 2,   "dose": 2.5,  "freq": 2, "src": "your 23 May setup, 10 mg in 2 mL"},
+    "BPC-157 + TB-500 blend":            {"mg": 10,  "ml": 2,   "dose": 0.25, "freq": 7, "src": "your 28 Mar setup, 5 mg + 5 mg in 2 mL"},
+    "GHK-Cu":                            {"mg": 100, "ml": 2,   "dose": 5,    "freq": 5, "src": "your 26 Dec setup, 100 mg in 2 mL"},
+    "Retatrutide":                       {"mg": 20,  "ml": 1,   "dose": 4,    "freq": 1, "src": "your 26 Dec setup, 20 mg in 1 mL at 4 mg"},
+    "Epithalon / Epitalon":              {"mg": 20,  "ml": 2,   "dose": 1,    "freq": 7, "src": "your 28 Aug setup, 20 mg in 2 mL"},
+    "PT-141 / Bremelanotide":            {"mg": 10,  "ml": 2,   "dose": 1.75, "freq": 1, "src": "your 10 mg in 2 mL"},
+    "CJC-1295 without DAC + Ipamorelin": {"mg": 10,  "ml": 2,   "dose": 0.1,  "freq": 7, "src": "your 2 mL setup, corrected to 4 U nightly"},
+    "ARA-290 / Cibinetide":              {"mg": 10,  "ml": 1,   "dose": 2,    "freq": 2, "src": "your pharmacy protocol, 10 mg in 1 mL"}
+  }
+}

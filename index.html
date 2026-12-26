@@ -130,6 +130,13 @@
   .revrow input{max-width:120px}
   .revout{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:0.95rem;color:var(--fluid)}
   .actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+  .who{margin-top:11px;padding-top:10px;border-top:1px solid var(--line);font-size:0.78rem;color:var(--muted)}
+  .who b{color:var(--fluid);font-weight:600}
+  .pbar{display:flex;gap:8px;margin-top:9px;flex-wrap:wrap}
+  .pbar button{background:var(--panel);border:1px solid var(--line);border-radius:9px;color:var(--muted);
+    font-family:inherit;font-size:0.82rem;padding:9px 12px;cursor:pointer}
+  .pbar button:hover{border-color:var(--fluid-dim)}
+  .pbar button.danger{color:#E0705E}
   .actions button{
     flex:1;min-width:130px;background:var(--panel);border:1px solid var(--line);
     border-radius:9px;color:var(--text);font-family:inherit;font-size:0.88rem;
@@ -185,6 +192,24 @@
 </header>
 
 <div id="bkBanner" class="bkbanner hide"></div>
+
+<div class="field">
+  <label for="person">Person</label>
+  <select id="person"></select>
+  <div class="pbar">
+    <button type="button" id="btnAddPerson">+ Add person</button>
+    <button type="button" id="btnRenamePerson">Rename</button>
+    <button type="button" id="btnDelPerson" class="danger">Remove</button>
+  </div>
+  <div class="row hide" id="personEdit" style="margin-top:9px">
+    <div><input type="text" id="personName" maxlength="24" autocomplete="off" placeholder="Name or initials"></div>
+  </div>
+  <div class="pbar hide" id="personEditBar">
+    <button type="button" id="btnSavePerson">Save</button>
+    <button type="button" id="btnCancelPerson">Cancel</button>
+  </div>
+  <div class="hint" id="personHint"></div>
+</div>
 
 <div class="field">
   <label for="compound">Peptide</label>
@@ -262,6 +287,7 @@
     <div class="units" id="unitsOut">0.0<span>units</span></div>
     <div class="draw" id="drawOut">Pick a peptide to begin.</div>
   </div>
+  <div class="who" id="whoOut"></div>
 </div>
 
 <div id="vialStrip"></div>
@@ -317,6 +343,7 @@
     <button type="button" id="btnSaveFile">Save a backup file</button>
     <button type="button" id="btnLoadFile">Restore from a file</button>
   </div>
+  <p id="mineNote" class="hint"></p>
   <input type="file" id="fileIn" accept=".json,application/json" hidden>
   <p id="bkMsg"></p>
   <p style="margin-top:14px"><b>What erases it:</b> clearing Safari's Website Data for github.io, deleting the app and its data, or switching to another browser or device. A hard refresh does not.</p>
@@ -331,6 +358,10 @@
     <p id="ioMsg"></p>
   </details>
 </details>
+
+<div class="actions" style="margin-top:20px">
+  <button type="button" id="btnBackupBottom">Backup</button>
+</div>
 
 <details>
   <summary>How this calculates, and how to save it to your phone</summary>
@@ -452,8 +483,8 @@ const DATA = [
 {g:"Repair, wound, antimicrobial", items:[
 
  {n:"BPC-157", st:"conversation", vials:[5,10,15], recon:{5:1,10:2,15:3},
-  d:{beginner:0.25, standard:0.5, aggressive:1}, sched:"daily",
-  note:"Recovered history: 15 mg plus 3 mL gives 5 mg/mL, where 10 U is 0.5 mg and 20 U is 1 mg. A separate 10 mg plus 2 mL calculation also gave 10 U as 500 mcg. The 1 mg per day level was discussed as 10 U in the morning plus 10 U in the evening, or 20 U once daily. Combined BPC and TB use was reported without side effects, but the exact standalone BPC amount actually used was not confirmed."},
+  d:{beginner:0.25, standard:0.5, aggressive:1}, sched:"5 days on, 2 days off",
+  note:"Schedule changed on 26 December 2026 from plain daily to five days on and two days off, following the Perfect B Aesthetic Medicine protocol (perfectb.com, a licensed clinic in Doral, Florida publishing its own patient protocol, not trial data): 250 to 500 mcg once daily and not split, 20 injections to a one-month cycle, up to three cycles then a two-month break. At 500 mcg those 20 injections finish a 10 mg vial exactly, so one vial is one cycle and three vials cover the full run. The clinic mixes a 10 mg vial with 2.5 mL, which puts 500 mcg at an unreadable 12.5 U; 2 mL is used here instead, giving 5 mg/mL so 500 mcg lands on 10 U. Earlier recovered history: 15 mg plus 3 mL gives the same 5 mg/mL, where 10 U is 0.5 mg and 20 U is 1 mg. The 1 mg per day level was discussed as 10 U morning plus 10 U evening, or 20 U once daily. No evidence separates daily-continuous dosing from five-on two-off; the breaks and the hard stop are prudence, not proof."},
 
  {n:"BPC-157 + TB-500 blend", parts:2, st:"conversation", vials:[10,20], comp:{10:5,20:10}, compName:"each component",
   vialLabels:{10:"5 mg BPC + 5 mg TB (10 mg total)",20:"10 mg BPC + 10 mg TB (20 mg total)"}, recon:{10:2,20:2},
@@ -617,17 +648,56 @@ const ALT = {
    starting from the wrong vial. Saved data on the device still wins.
    dose is mg per injection; freq is injections per week.
    --------------------------------------------------------------- */
-const MINE = {
-  "BPC-157":                          {mg:15, ml:3,   dose:0.5,  freq:7, src:"your 23 May setup, 15 mg in 3 mL"},
+/* Your own recorded setups. The copy below is the built-in fallback; mine.json
+   at the site root replaces it whole when present, so refreshing these numbers
+   is a one-file upload with no change to the app. */
+const MINE_FALLBACK = {
+  "BPC-157":                          {mg:10, ml:2,   dose:0.5,  freq:5, src:"your 26 Dec setup, 10 mg in 2 mL, five days on two off"},
   "TB-500 / Thymosin beta-4 acetate": {mg:10, ml:2,   dose:2.5,  freq:2, src:"your 23 May setup, 10 mg in 2 mL"},
   "BPC-157 + TB-500 blend":           {mg:10, ml:2,   dose:0.25, freq:7, src:"your 28 Mar setup, 5 mg + 5 mg in 2 mL"},
-  "GHK-Cu":                           {mg:100,ml:3,   dose:5,    freq:5, src:"your 4 Aug setup, 100 mg in 3 mL"},
-  "Retatrutide":                      {mg:30, ml:3,   dose:2.5,  freq:1, src:"your 30 mg in 3 mL, currently at 2.5 mg"},
+  "GHK-Cu":                           {mg:100,ml:2,   dose:5,    freq:5, src:"your 26 Dec setup, 100 mg in 2 mL"},
+  "Retatrutide":                      {mg:20, ml:1,   dose:4,    freq:1, src:"your 26 Dec setup, 20 mg in 1 mL at 4 mg"},
   "Epithalon / Epitalon":             {mg:20, ml:2,   dose:1,    freq:7, src:"your 28 Aug setup, 20 mg in 2 mL"},
   "PT-141 / Bremelanotide":           {mg:10, ml:2,   dose:1.75, freq:1, src:"your 10 mg in 2 mL"},
   "CJC-1295 without DAC + Ipamorelin":{mg:10, ml:2,   dose:0.1,  freq:7, src:"your 2 mL setup, corrected to 4 U nightly"},
   "ARA-290 / Cibinetide":             {mg:10, ml:1,   dose:2,    freq:2, src:"your pharmacy protocol, 10 mg in 1 mL"}
 };
+let MINE = MINE_FALLBACK, mineSrc = "built in", mineDate = null;
+
+/* Only the first person in the list is you, so your recorded doses never become
+   anyone else's starting point. A person added later opens on the documented
+   amounts instead. */
+function mineApplies(){ return all.active === all.people[0]; }
+
+function applyMine(j){
+  if (!j || !j.setups || typeof j.setups !== "object") return false;
+  const out = {};
+  Object.keys(j.setups).forEach(k => {
+    const v = j.setups[k];
+    if (!v || typeof v !== "object") return;
+    const mg = +v.mg, ml = +v.ml, dose = +v.dose, freq = +v.freq;
+    if (!(mg > 0 && ml > 0)) return;
+    out[k] = {
+      mg: mg, ml: ml,
+      dose: isFinite(dose) && dose > 0 ? dose : undefined,
+      freq: isFinite(freq) && freq >= 1 && freq <= 7 ? Math.round(freq) : undefined,
+      src: typeof v.src === "string" && v.src ? v.src : "your recorded setup"
+    };
+  });
+  if (!Object.keys(out).length) return false;
+  MINE = out;
+  mineSrc = "mine.json";
+  mineDate = typeof j.generated === "string" ? j.generated : null;
+  return true;
+}
+
+function renderMineNote(){
+  const el = $("mineNote"); if (!el) return;
+  el.textContent = mineSrc === "mine.json"
+    ? "Your recorded setups came from mine.json" + (mineDate ? ", generated " + mineDate : "")
+      + ", holding " + Object.keys(MINE).length + " peptides."
+    : "Your recorded setups are the copy built into the app. Save a backup file, rename it mine.json and upload it to the site to refresh them without a new build.";
+}
 
 const LADDER = []; for (let m=5; m<=100; m+=5) LADDER.push(m);
 let cur=null, wUnit="lb", bacTouched=false;
@@ -636,15 +706,77 @@ let lastUnits=null, lastMg=null, lastDays=null, bacLocked=false, customDose=null
 
 /* ---------- saved data: current vial per compound, plus a dose log ---------- */
 const KEY = "reconCalc.v1";
-let store = {mixes:{}, log:[], units:{}, freqs:{}, doses:{}, lastBackup:null}, storeOK = true;
+const DEFAULT_WEIGHT = 165;
+
+/* Each person mixes their own vial, so nothing is shared: every saved value
+   belongs to one person. `all` is the whole saved file; `store` is a live
+   reference to the active person's record, which is why every store.mixes,
+   store.doses, store.units, store.freqs and store.log read elsewhere in this
+   file needed no change. */
+function blankPerson(){
+  return {mixes:{}, log:[], units:{}, freqs:{}, doses:{}, weight:DEFAULT_WEIGHT, wu:"lb"};
+}
+function cleanPerson(sv){
+  const o = blankPerson();
+  if (sv && typeof sv === "object"){
+    o.mixes = sv.mixes && typeof sv.mixes === "object" ? sv.mixes : {};
+    o.log   = Array.isArray(sv.log) ? sv.log : [];
+    o.units = sv.units && typeof sv.units === "object" ? sv.units : {};
+    o.freqs = sv.freqs && typeof sv.freqs === "object" ? sv.freqs : {};
+    o.doses = sv.doses && typeof sv.doses === "object" ? sv.doses : {};
+    o.weight = isFinite(+sv.weight) && +sv.weight > 0 ? +sv.weight : DEFAULT_WEIGHT;
+    o.wu = sv.wu === "kg" ? "kg" : "lb";
+  }
+  return o;
+}
+let all = {people:["Me"], active:"Me", data:{"Me":blankPerson()}, lastBackup:null};
+let store = all.data["Me"], storeOK = true, userActed = false;
+
+function personRec(name){
+  if (!all.data[name]) all.data[name] = blankPerson();
+  return all.data[name];
+}
+function setActive(name){
+  if (all.people.indexOf(name) === -1) all.people.push(name);
+  all.active = name;
+  store = personRec(name);
+}
+function esc(t){
+  return String(t).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]));
+}
+function adoptSaved(p){
+  if (p && Array.isArray(p.people) && p.data && typeof p.data === "object"){
+    const names = p.people.filter(x => typeof x === "string" && x.trim());
+    all.people = names.length ? names.slice() : ["Me"];
+    all.data = {};
+    all.people.forEach(x => { all.data[x] = cleanPerson(p.data[x]); });
+    all.active = all.data[p.active] ? p.active : all.people[0];
+    all.lastBackup = typeof p.lastBackup === "string" ? p.lastBackup : null;
+    store = all.data[all.active];
+    return "people";
+  }
+  /* The shape saved before the app tracked people: one person's data. It goes
+     to whoever is active, so restoring an old file never erases anyone else. */
+  if (p && typeof p === "object"){
+    const who = all.active;
+    const keep = all.data[who] || blankPerson();
+    const rec = cleanPerson(p);
+    rec.weight = keep.weight; rec.wu = keep.wu;
+    all.data[who] = rec;
+    all.lastBackup = typeof p.lastBackup === "string" ? p.lastBackup : null;
+    store = all.data[who];
+    return "flat";
+  }
+  return null;
+}
 try {
   const raw = localStorage.getItem(KEY);
-  if (raw) { const p = JSON.parse(raw); store.mixes = p.mixes||{}; store.log = p.log||[]; store.units = p.units||{}; store.freqs = p.freqs||{}; store.doses = p.doses||{}; store.lastBackup = p.lastBackup||null; }
+  if (raw) adoptSaved(JSON.parse(raw));
   localStorage.setItem(KEY+".probe","1"); localStorage.removeItem(KEY+".probe");
 } catch(e){ storeOK = false; }
 function persist(){
   if (!storeOK) return false;
-  try { localStorage.setItem(KEY, JSON.stringify(store)); return true; } catch(e){ return false; }
+  try { localStorage.setItem(KEY, JSON.stringify(all)); return true; } catch(e){ return false; }
 }
 function today(){ return new Date().toISOString().slice(0,10); }
 function daysSince(iso){
@@ -656,8 +788,35 @@ const $ = id => document.getElementById(id);
 const flat = [];
 DATA.forEach(g => g.items.forEach(it => { it.group = g.g; flat.push(it); }));
 
-(function(){
-  const sel = $("compound");
+/* Saved setups are pinned above the full list, one line per person per vial,
+   so a stored mix can be reached in a single tap and never shows the wrong
+   person's numbers. Option values: "sv|<index>|<person>" for a pinned setup,
+   a bare index for an ordinary compound. */
+function buildCompoundList(){
+  const sel = $("compound"), keep = sel.value;
+  sel.innerHTML = "";
+  const saved = [];
+  all.people.forEach(p => {
+    const rec = all.data[p]; if (!rec) return;
+    Object.keys(rec.mixes || {}).forEach(cn => {
+      const idx = flat.findIndex(it => it.n === cn);
+      const m = rec.mixes[cn];
+      if (idx === -1 || !m || !(m.mg > 0 && m.ml > 0)) return;
+      saved.push({idx: idx, person: p,
+        label: cn + " \u00b7 " + p + " \u2014 " + fmt(m.mg,2) + " mg / " + fmt(m.ml,2) + " mL"});
+    });
+  });
+  saved.sort((a,b) => a.label.localeCompare(b.label));
+  if (saved.length){
+    const og = document.createElement("optgroup"); og.label = "Saved setups";
+    saved.forEach(v => {
+      const o = document.createElement("option");
+      o.value = "sv|" + v.idx + "|" + v.person;
+      o.textContent = v.label;
+      og.appendChild(o);
+    });
+    sel.appendChild(og);
+  }
   DATA.forEach(g => {
     const og = document.createElement("optgroup"); og.label = g.g;
     g.items.forEach(it => {
@@ -666,7 +825,8 @@ DATA.forEach(g => g.items.forEach(it => { it.group = g.g; flat.push(it); }));
     });
     sel.appendChild(og);
   });
-})();
+  if (keep && [...sel.options].some(o => o.value === keep)) sel.value = keep;
+}
 
 (function(){
   const g = $("ticks"), x0 = 52, x1 = 324;
@@ -766,7 +926,7 @@ function defaultDose(){
     return (typeof v === "number") ? v : null;
   };
   let raw = null, per = null, src = "";
-  const mine = MINE[cur.n];
+  const mine = mineApplies() ? MINE[cur.n] : null;
   if (mine && typeof mine.dose === "number" && !usingAlt()){
     return {mg: mine.dose, src: "your own recorded dose"};
   }
@@ -809,7 +969,16 @@ function refList(){
 }
 
 function loadCompound(){
-  cur = flat[+$("compound").value];
+  const sv = $("compound").value;
+  if (sv.indexOf("sv|") === 0){
+    const bits = sv.split("|");
+    const who = bits.slice(2).join("|");
+    if (who && all.data[who] && who !== all.active){ setActive(who); persist(); syncPersonUI(); }
+    cur = flat[+bits[1]];
+  } else {
+    cur = flat[+sv];
+  }
+  if (!cur) return;
   bacTouched = false;
 
   const s = STATUS[usingAlt() ? alt().status : ((cur.st === "ne" && COMM[cur.n]) ? "community" : cur.st)];
@@ -854,7 +1023,7 @@ function loadCompound(){
   $("freq").value = freq;
   syncDoseUnit();
   const saved = store.mixes[cur.n];
-  const mine = MINE[cur.n] || null;
+  const mine = (mineApplies() ? MINE[cur.n] : null) || null;
   usingMine = false;
   if (saved){
     setVial(saved.mg);
@@ -877,6 +1046,15 @@ function loadCompound(){
   }
   syncLock();
   renderHistory();
+  renderWho();
+}
+
+function renderWho(){
+  const el = $("whoOut"); if (!el) return;
+  el.innerHTML = "Showing <b>" + esc(all.active) + "</b>"
+    + (all.people.length > 1
+        ? " of " + all.people.length + " people. Each keeps their own vial, so these numbers are only theirs."
+        : "'s numbers.");
 }
 
 function setVial(mg){
@@ -1096,7 +1274,7 @@ function renderStrip(){
     + '</div>'
     + '<button type="button" id="btnClearMix">Clear this vial</button></div>';
   const b = $("btnClearMix");
-  if (b) b.onclick = () => { delete store.mixes[mixKey()]; persist(); renderStrip(); syncButtons(); };
+  if (b) b.onclick = () => { delete store.mixes[mixKey()]; persist(); buildCompoundList(); renderStrip(); syncButtons(); };
 }
 
 function syncButtons(){
@@ -1170,7 +1348,7 @@ $("btnMix").addEventListener("click", () => {
   };
   bacLocked = true; bacTouched = true; usingMine = false; syncLock();
   const ok = persist();
-  renderStrip(); syncButtons(); renderHistory(); calc();
+  buildCompoundList(); renderStrip(); syncButtons(); renderHistory(); calc();
   const b = $("btnMix");
   b.textContent = ok ? "Saved on this device" : "Could not save on this device";
   setTimeout(syncButtons, 2000);
@@ -1190,6 +1368,126 @@ $("btnLog").addEventListener("click", () => {
   $("histWrap").open = true;
 });
 
+/* ---------- people ---------- */
+let pEditMode = null;
+
+function syncPersonUI(){
+  const sel = $("person");
+  sel.innerHTML = "";
+  all.people.forEach(p => {
+    const o = document.createElement("option");
+    o.value = p; o.textContent = p; sel.appendChild(o);
+  });
+  sel.value = all.active;
+  $("btnDelPerson").classList.toggle("hide", all.people.length < 2);
+  $("personHint").textContent = all.people.length < 2
+    ? "Everything below is " + all.active + "'s. Add a person to keep someone else's vials and doses apart from yours."
+    : "Showing " + all.active + "'s vials and doses. Each person has their own vial, so nothing here is shared.";
+  /* Body weight follows the person, because the per-kilogram compounds use it. */
+  $("weight").value = store.weight;
+  wUnit = store.wu === "kg" ? "kg" : "lb";
+  [...$("wUnit").children].forEach(x => x.setAttribute("aria-pressed", x.dataset.u === wUnit));
+  disarmDel();
+}
+function disarmDel(){
+  const b = $("btnDelPerson");
+  delete b.dataset.armed;
+  b.textContent = "Remove";
+}
+function openPersonEdit(mode){
+  pEditMode = mode;
+  $("personEdit").classList.remove("hide");
+  $("personEditBar").classList.remove("hide");
+  $("personName").value = mode === "rename" ? all.active : "";
+  $("personName").placeholder = mode === "rename" ? "New name for " + all.active : "Name or initials";
+  $("personName").focus();
+  disarmDel();
+}
+function closePersonEdit(){
+  pEditMode = null;
+  $("personEdit").classList.add("hide");
+  $("personEditBar").classList.add("hide");
+  $("personName").value = "";
+}
+function cleanName(v){
+  return String(v || "").replace(/\|/g, "").replace(/\s+/g, " ").trim().slice(0, 24);
+}
+function afterPersonChange(){
+  persist(); syncPersonUI(); buildCompoundList(); loadCompound(); renderBanner();
+}
+
+$("person").addEventListener("change", e => {
+  userActed = true;
+  const name = e.target.value;
+  if (!all.data[name]) return;
+  setActive(name);
+  closePersonEdit();
+  afterPersonChange();
+});
+$("btnAddPerson").addEventListener("click", () => openPersonEdit("add"));
+$("btnRenamePerson").addEventListener("click", () => openPersonEdit("rename"));
+$("btnCancelPerson").addEventListener("click", closePersonEdit);
+$("personName").addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); $("btnSavePerson").click(); } });
+
+$("btnSavePerson").addEventListener("click", () => {
+  const name = cleanName($("personName").value);
+  if (!name){ $("personHint").textContent = "Give the person a name first."; return; }
+  if (pEditMode === "rename"){
+    const from = all.active;
+    if (name === from){ closePersonEdit(); return; }
+    if (all.data[name]){ $("personHint").textContent = "There is already someone called " + name + "."; return; }
+    const i = all.people.indexOf(from);
+    all.people[i] = name;
+    all.data[name] = all.data[from];
+    delete all.data[from];
+    all.active = name;
+    store = all.data[name];
+  } else {
+    if (all.data[name]){ setActive(name); }
+    else { all.people.push(name); all.data[name] = blankPerson(); all.active = name; store = all.data[name]; }
+  }
+  closePersonEdit();
+  userActed = true;
+  afterPersonChange();
+});
+
+$("btnDelPerson").addEventListener("click", () => {
+  const b = $("btnDelPerson");
+  if (all.people.length < 2) return;
+  if (!b.dataset.armed){
+    b.dataset.armed = "1";
+    b.textContent = "Tap again to remove " + all.active;
+    setTimeout(disarmDel, 5000);
+    return;
+  }
+  const gone = all.active;
+  all.people = all.people.filter(x => x !== gone);
+  delete all.data[gone];
+  if (!all.people.length){ all.people = ["Me"]; all.data["Me"] = blankPerson(); }
+  all.active = all.people[0];
+  store = all.data[all.active];
+  userActed = true;
+  afterPersonChange();
+  $("personHint").textContent = "Removed " + gone + " and everything saved for them.";
+});
+
+/* The banner asks about every person's data, not just whoever is showing. */
+function anyData(){
+  return all.people.some(p => {
+    const r = all.data[p]; if (!r) return false;
+    return Object.keys(r.mixes||{}).length > 0 || (r.log||[]).length > 0
+        || Object.keys(r.doses||{}).length > 0;
+  });
+}
+function totals(){
+  let v = 0, l = 0;
+  all.people.forEach(p => {
+    const r = all.data[p]; if (!r) return;
+    v += Object.keys(r.mixes||{}).length; l += (r.log||[]).length;
+  });
+  return {vials:v, logs:l};
+}
+
 function hasData(){
   return Object.keys(store.mixes||{}).length > 0 || (store.log||[]).length > 0
       || Object.keys(store.doses||{}).length > 0;
@@ -1202,8 +1500,8 @@ function renderBanner(){
     el.innerHTML = "This browser is not letting the app save anything, so nothing you enter will be kept. Opening it from the web address rather than a downloaded file usually fixes it.";
     return;
   }
-  if (!hasData()){ el.className = "bkbanner hide"; return; }
-  const days = store.lastBackup ? daysSince(store.lastBackup) : null;
+  if (!anyData()){ el.className = "bkbanner hide"; return; }
+  const days = all.lastBackup ? daysSince(all.lastBackup) : null;
   if (days !== null && days < 14){ el.className = "bkbanner hide"; return; }
   el.className = "bkbanner";
   el.innerHTML = (days === null
@@ -1217,7 +1515,7 @@ function renderBanner(){
 function saveBackup(){
   try {
     const stamp = today();
-    const payload = JSON.stringify(Object.assign({}, store, {lastBackup: stamp, app: "recon-calc", exported: stamp}), null, 2);
+    const payload = JSON.stringify(Object.assign({}, all, {lastBackup: stamp, app: "recon-calc", exported: stamp}), null, 2);
     const blob = new Blob([payload], {type: "application/json"});
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -1227,12 +1525,14 @@ function saveBackup(){
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 4000);
-    store.lastBackup = stamp; persist(); renderBanner();
+    all.lastBackup = stamp; persist(); renderBanner();
+    const t = totals();
     $("bkMsg").textContent = "Saved as peptide-backup-" + stamp + ".json with "
-      + (store.log||[]).length + " logged dose" + ((store.log||[]).length===1?"":"s")
-      + " and " + Object.keys(store.mixes||{}).length + " vial"
-      + (Object.keys(store.mixes||{}).length===1?"":"s")
-      + ". Move it off this phone, into iCloud Drive or your email.";
+      + t.logs + " logged dose" + (t.logs===1?"":"s")
+      + " and " + t.vials + " vial" + (t.vials===1?"":"s")
+      + " across " + all.people.length + " person" + (all.people.length===1?"":"s")
+      + ". Move it off this phone, into iCloud Drive or your email."
+      + " To refresh the app's built-in copy of your setups, rename this file mine.json and upload it to the site.";
     $("bkSummary").textContent = "Back up your numbers (last saved " + stamp + ")";
   } catch(e){
     $("bkMsg").textContent = "This browser would not produce a file. Use the copy and paste option below instead.";
@@ -1241,17 +1541,14 @@ function saveBackup(){
 
 function applyBackup(p){
   if (!p || typeof p !== "object") throw 0;
-  store.mixes = p.mixes || {};
-  store.log = Array.isArray(p.log) ? p.log : [];
-  store.units = p.units || {};
-  store.freqs = p.freqs || {};
-  store.doses = p.doses || {};
-  store.lastBackup = p.lastBackup || null;
-  persist(); loadCompound(); renderBanner();
+  const kind = adoptSaved(p);
+  if (!kind) throw 0;
+  persist(); syncPersonUI(); buildCompoundList(); loadCompound(); renderBanner();
   return store.log.length;
 }
 
 $("btnSaveFile").addEventListener("click", saveBackup);
+$("btnBackupBottom").addEventListener("click", saveBackup);
 $("btnLoadFile").addEventListener("click", () => $("fileIn").click());
 $("fileIn").addEventListener("change", e => {
   const f = e.target.files && e.target.files[0];
@@ -1283,9 +1580,9 @@ $("btnImport").addEventListener("click", () => {
   try {
     const p = JSON.parse($("ioBox").value);
     if (!p || typeof p !== "object") throw 0;
-    store.mixes = p.mixes || {}; store.log = Array.isArray(p.log) ? p.log : []; store.units = p.units || {}; store.freqs = p.freqs || {}; store.doses = p.doses || {}; store.lastBackup = p.lastBackup || null;
-    persist(); loadCompound();
-    $("ioMsg").textContent = "Loaded. " + store.log.length + " dose entries restored.";
+    if (!adoptSaved(p)) throw 0;
+    persist(); syncPersonUI(); buildCompoundList(); loadCompound(); renderBanner();
+    $("ioMsg").textContent = "Loaded. " + store.log.length + " dose entries restored for " + all.active + ".";
   } catch(e){
     $("ioMsg").textContent = "That text is not readable saved data. Paste the full block, from the opening brace to the closing one.";
   }
@@ -1293,7 +1590,8 @@ $("btnImport").addEventListener("click", () => {
 
 $("btnWipe").addEventListener("click", () => {
   if ($("btnWipe").dataset.armed){
-    store = {mixes:{}, log:[], units:{}, freqs:{}, doses:{}, lastBackup:null}; persist();
+    all = {people:["Me"], active:"Me", data:{"Me":blankPerson()}, lastBackup:null};
+    store = all.data["Me"]; persist(); syncPersonUI(); buildCompoundList(); renderBanner();
     $("btnWipe").textContent = "Erase everything"; delete $("btnWipe").dataset.armed;
     $("ioBox").value = ""; $("ioMsg").textContent = "Erased.";
     loadCompound();
@@ -1310,8 +1608,9 @@ $("btnWipe").addEventListener("click", () => {
   }
 });
 
-$("compound").addEventListener("change", loadCompound);
+$("compound").addEventListener("change", () => { userActed = true; loadCompound(); });
 $("sDose").addEventListener("input", () => {
+  userActed = true;
   const v = parseFloat($("sDose").value);
   customDose = (isFinite(v) && v > 0) ? readDose(v) : null;
   doseIsAuto = false;
@@ -1343,9 +1642,9 @@ $("bacLock").addEventListener("change", e => {
   onVialChange();
 });
 
-$("vial").addEventListener("change", onVialChange);
+$("vial").addEventListener("change", () => { userActed = true; onVialChange(); });
 $("customMg").addEventListener("input", onVialChange);
-$("bac").addEventListener("input", () => { bacTouched = true; calc(); });
+$("bac").addEventListener("input", () => { userActed = true; bacTouched = true; calc(); });
 
 /* Typing a concentration works backward: water = vial mg divided by that concentration. */
 $("sConc").addEventListener("input", () => {
@@ -1355,7 +1654,11 @@ $("sConc").addEventListener("input", () => {
   bacTouched = true;
   calc();
 });
-$("weight").addEventListener("input", calc);
+$("weight").addEventListener("input", () => {
+  const w = parseFloat($("weight").value);
+  if (isFinite(w) && w > 0){ store.weight = w; persist(); }
+  calc();
+});
 $("revU").addEventListener("input", reverse);
 
 $("wUnit").addEventListener("click", e => {
@@ -1364,11 +1667,33 @@ $("wUnit").addEventListener("click", e => {
   const prev = wUnit; wUnit = b.dataset.u;
   const w = parseFloat($("weight").value)||0;
   if (prev !== wUnit && w>0) $("weight").value = Math.round(wUnit==="kg" ? w*0.45359237 : w/0.45359237);
+  store.wu = wUnit;
+  const nw = parseFloat($("weight").value);
+  if (isFinite(nw) && nw > 0) store.weight = nw;
+  persist();
   calc();
 });
 
+buildCompoundList();
+syncPersonUI();
 loadCompound();
 renderBanner();
+renderMineNote();
+
+/* mine.json at the site root replaces the built-in copy of your own setups, so
+   refreshing them is one file upload rather than a new build. If it is missing
+   or unreadable the built-in copy stands. */
+if (location.protocol.startsWith("http")){
+  fetch("mine.json", {cache:"no-cache"})
+    .then(r => r.ok ? r.json() : null)
+    .then(j => {
+      if (!applyMine(j)) return;
+      renderMineNote();
+      buildCompoundList();
+      if (!userActed) loadCompound();
+    })
+    .catch(() => {});
+}
 
 /* Offline support. Only runs when served over https; opening the file directly still works. */
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
@@ -1376,7 +1701,7 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     navigator.serviceWorker.register("sw.js").catch(() => {});
   });
 }
-if (store.lastBackup) $("bkSummary").textContent = "Back up your numbers (last saved " + store.lastBackup + ")";
+if (all.lastBackup) $("bkSummary").textContent = "Back up your numbers (last saved " + all.lastBackup + ")";
 </script>
 </body>
 </html>

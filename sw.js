@@ -1,7 +1,8 @@
 /* Bump CACHE when you change index.html so installed copies pick up the new build. */
-const CACHE = "recon-calc-v4-9";
+const CACHE = "recon-calc-v5-0";
 const ASSETS = [
   "./index.html",
+  "./mine.json",
   "./manifest.webmanifest",
   "./icon-192.png",
   "./icon-512.png",
